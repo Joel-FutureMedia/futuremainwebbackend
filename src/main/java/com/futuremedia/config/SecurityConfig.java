@@ -125,6 +125,7 @@ public class SecurityConfig {
                 "https://viewsite.simplyfound.com.na",
                 "https://futuremediaweb.simplyfound.com.na",
                 "https://finalview.simplyfound.com.na",
+                "https://futuremedia.fulcrum.com.na",
                 "http://localhost:*",
                 "http://127.0.0.1:*"
         ));
