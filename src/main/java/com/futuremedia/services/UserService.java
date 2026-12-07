@@ -1,19 +1,29 @@
 package com.futuremedia.services;
 
+import com.futuremedia.models.AccessRole;
 import com.futuremedia.models.BadRequestException;
+import com.futuremedia.models.Department;
 import com.futuremedia.models.ResourceNotFoundException;
 import com.futuremedia.models.Role;
 import com.futuremedia.models.User;
+import com.futuremedia.repositories.AccessRoleRepository;
+import com.futuremedia.repositories.DepartmentRepository;
 import com.futuremedia.repositories.UserRepository;
+import com.futuremedia.config.AccessCatalog;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
+@Transactional
 public class UserService {
 
     private static final Pattern EMAIL_PATTERN =
@@ -21,6 +31,12 @@ public class UserService {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private DepartmentRepository departmentRepository;
+
+    @Autowired
+    private AccessRoleRepository accessRoleRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -49,7 +65,15 @@ public class UserService {
         return userRepository.save(user);
     }
 
-    public User updateUser(Long id, String fullName, String email, String password, Role role, Boolean enabled) {
+    public User createUser(String fullName, String email, String password, Role role,
+                           Long departmentId, Long accessRoleId, Collection<String> permissions) {
+        User user = createUser(fullName, email, password, role);
+        applyAccess(user, departmentId, accessRoleId, permissions);
+        return userRepository.save(user);
+    }
+
+    public User updateUser(Long id, String fullName, String email, String password, Role role, Boolean enabled,
+                           Long departmentId, Long accessRoleId, Collection<String> permissions, boolean updateAccess) {
         User user = getById(id);
 
         if (fullName != null && !fullName.isBlank()) {
@@ -75,6 +99,9 @@ public class UserService {
         }
 
         if (role != null) {
+            if (isDefaultSuperAdmin(user) && role != Role.SUPER_ADMIN) {
+                throw new BadRequestException("The default Super Admin must stay a super admin");
+            }
             user.setRole(role);
         }
 
@@ -85,7 +112,37 @@ public class UserService {
             user.setEnabled(enabled);
         }
 
+        if (updateAccess) {
+            applyAccess(user, departmentId, accessRoleId, permissions);
+        }
+
         return userRepository.save(user);
+    }
+
+    private void applyAccess(User user, Long departmentId, Long accessRoleId, Collection<String> permissions) {
+        if (user.getRole() == Role.SUPER_ADMIN) {
+            user.setDepartment(null);
+            user.setAccessRole(null);
+            user.getPermissions().clear();
+            return;
+        }
+        user.setDepartment(departmentId == null ? null : departmentRepository.findById(departmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Department not found")));
+        AccessRole accessRole = accessRoleId == null ? null : accessRoleRepository.findById(accessRoleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Role not found"));
+        user.setAccessRole(accessRole);
+        Set<String> next = new HashSet<>();
+        if (permissions != null) {
+            for (String key : permissions) {
+                if (key != null && AccessCatalog.known(key)) {
+                    next.add(key);
+                }
+            }
+        } else if (accessRole != null && accessRole.getPermissions() != null) {
+            next.addAll(accessRole.getPermissions());
+        }
+        user.getPermissions().clear();
+        user.getPermissions().addAll(next);
     }
 
     public void deleteUser(Long id) {

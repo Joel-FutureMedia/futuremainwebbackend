@@ -24,6 +24,10 @@ public class Gallery {
     private String imagePath;
 
     @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "category_id")
+    private GalleryCategory category;
+
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
 

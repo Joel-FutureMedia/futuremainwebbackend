@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,20 +23,16 @@ public class UserController {
     private UserService userService;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Map<String, Object>>> createUser(@RequestBody Map<String, String> body) {
-        Role role;
-        try {
-            role = Role.valueOf(body.get("role").trim().toUpperCase());
-        } catch (Exception e) {
-            return ResponseEntity.badRequest()
-                    .body(ApiResponse.fail("Invalid role. Use SUPER_ADMIN or USER"));
-        }
-
+    public ResponseEntity<ApiResponse<Map<String, Object>>> createUser(@RequestBody Map<String, Object> body) {
+        Role role = parseRole(body.get("role"));
         User user = userService.createUser(
-                body.get("fullName"),
-                body.get("email"),
-                body.get("password"),
-                role
+                text(body.get("fullName")),
+                text(body.get("email")),
+                text(body.get("password")),
+                role,
+                longOrNull(body.get("departmentId")),
+                longOrNull(body.get("accessRoleId")),
+                stringList(body.get("permissions"))
         );
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("User created successfully", toSafeMap(user)));
@@ -79,7 +76,11 @@ public class UserController {
                 body.get("email") != null ? body.get("email").toString() : null,
                 body.get("password") != null ? body.get("password").toString() : null,
                 role,
-                enabled
+                enabled,
+                longOrNull(body.get("departmentId")),
+                longOrNull(body.get("accessRoleId")),
+                stringList(body.get("permissions")),
+                body.containsKey("permissions") || body.containsKey("departmentId") || body.containsKey("accessRoleId")
         );
         return ResponseEntity.ok(ApiResponse.ok("User updated successfully", toSafeMap(user)));
     }
@@ -107,8 +108,40 @@ public class UserController {
         map.put("email", user.getEmail());
         map.put("role", user.getRole().name());
         map.put("enabled", user.isEnabled());
+        map.put("departmentId", user.getDepartment() != null ? user.getDepartment().getId() : null);
+        map.put("department", user.getDepartment() != null ? user.getDepartment().getName() : null);
+        map.put("accessRoleId", user.getAccessRole() != null ? user.getAccessRole().getId() : null);
+        map.put("accessRole", user.getAccessRole() != null ? user.getAccessRole().getName() : null);
+        map.put("permissions", user.getPermissions() == null ? List.of() : user.getPermissions());
         map.put("createdAt", user.getCreatedAt());
         map.put("updatedAt", user.getUpdatedAt());
         return map;
+    }
+
+    private Role parseRole(Object value) {
+        try {
+            return Role.valueOf(String.valueOf(value).trim().toUpperCase());
+        } catch (Exception e) {
+            throw new com.futuremedia.models.BadRequestException("Invalid role. Use SUPER_ADMIN or USER");
+        }
+    }
+
+    private String text(Object value) {
+        return value == null ? null : value.toString();
+    }
+
+    private Long longOrNull(Object value) {
+        if (value == null || value.toString().isBlank()) {
+            return null;
+        }
+        return Long.valueOf(value.toString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Collection<String> stringList(Object value) {
+        if (!(value instanceof Collection<?> collection)) {
+            return List.of();
+        }
+        return collection.stream().map(String::valueOf).toList();
     }
 }

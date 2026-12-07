@@ -18,6 +18,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -32,6 +33,9 @@ public class SecurityConfig {
 
     @Autowired
     private JwtAuthenticationFilter jwtAuthenticationFilter;
+
+    @Autowired
+    private AccessPermissionFilter accessPermissionFilter;
 
     @Autowired
     private CustomUserDetailsService customUserDetailsService;
@@ -74,6 +78,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/leads/sources/public").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/gated-documents/public", "/api/gated-documents/public/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/gated-documents/download/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/live").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/testimonials/public",
+                                "/api/offers/public",
+                                "/api/conference/public",
+                                "/api/insights/public"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/offer-enquiries").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/conference/requests").permitAll()
 
                         // Static uploads & swagger
                         .requestMatchers("/uploads/**").permitAll()
@@ -84,16 +97,25 @@ public class SecurityConfig {
                                 "/api-docs/**"
                         ).permitAll()
 
-                        // User management — SUPER_ADMIN only
+                        // User and access management — SUPER_ADMIN only
                         .requestMatchers("/api/users/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers("/api/access/**").hasRole("SUPER_ADMIN")
 
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(accessPermissionFilter, JwtAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<AccessPermissionFilter> accessPermissionFilterRegistration(AccessPermissionFilter filter) {
+        FilterRegistrationBean<AccessPermissionFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean

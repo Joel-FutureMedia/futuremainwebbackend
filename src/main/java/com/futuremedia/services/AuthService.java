@@ -1,6 +1,8 @@
 package com.futuremedia.services;
 
+import com.futuremedia.config.AccessCatalog;
 import com.futuremedia.models.BadRequestException;
+import com.futuremedia.models.Role;
 import com.futuremedia.models.UnauthorizedException;
 import com.futuremedia.models.User;
 import com.futuremedia.repositories.UserRepository;
@@ -12,6 +14,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -60,6 +63,13 @@ public class AuthService {
         response.put("email", user.getEmail());
         response.put("role", user.getRole().name());
         response.put("enabled", user.isEnabled());
+        response.put("department", user.getDepartment() != null ? user.getDepartment().getName() : null);
+        response.put("accessRole", user.getAccessRole() != null ? user.getAccessRole().getName() : null);
+        if (user.getRole() == Role.SUPER_ADMIN) {
+            response.put("permissions", AccessCatalog.ALL.stream().map(AccessCatalog.Item::key).toList());
+        } else {
+            response.put("permissions", user.getPermissions() == null ? List.of() : user.getPermissions());
+        }
         return response;
     }
 

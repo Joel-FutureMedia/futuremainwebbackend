@@ -18,28 +18,34 @@ public class GalleryService {
     @Autowired
     private FileStorageService fileStorageService;
 
-    public Gallery uploadSingle(String title, MultipartFile image, User currentUser) {
+    @Autowired
+    private com.futuremedia.repositories.GalleryCategoryRepository galleryCategoryRepository;
+
+    public Gallery uploadSingle(String title, MultipartFile image, Long categoryId, User currentUser) {
         if (image == null || image.isEmpty()) {
             throw new BadRequestException("Image is required");
         }
 
         Gallery gallery = new Gallery();
         gallery.setTitle(title != null ? title.trim() : null);
+        gallery.setCategory(category(categoryId));
         gallery.setImagePath(fileStorageService.storeImageOnly(image, "gallery"));
         gallery.setCreatedBy(currentUser);
         return galleryRepository.save(gallery);
     }
 
-    public List<Gallery> uploadMultiple(String title, MultipartFile[] images, User currentUser) {
+    public List<Gallery> uploadMultiple(String title, MultipartFile[] images, Long categoryId, User currentUser) {
         if (images == null || images.length == 0) {
             throw new BadRequestException("At least one image is required");
         }
 
+        GalleryCategory category = category(categoryId);
         List<Gallery> saved = new ArrayList<>();
         for (MultipartFile image : images) {
             if (image != null && !image.isEmpty()) {
                 Gallery gallery = new Gallery();
                 gallery.setTitle(title != null ? title.trim() : null);
+                gallery.setCategory(category);
                 gallery.setImagePath(fileStorageService.storeImageOnly(image, "gallery"));
                 gallery.setCreatedBy(currentUser);
                 saved.add(galleryRepository.save(gallery));
@@ -52,11 +58,14 @@ public class GalleryService {
         return saved;
     }
 
-    public Gallery updateImage(Long id, String title, MultipartFile image) {
+    public Gallery updateImage(Long id, String title, MultipartFile image, Long categoryId, boolean updateCategory) {
         Gallery gallery = getById(id);
 
         if (title != null) {
             gallery.setTitle(title.trim());
+        }
+        if (updateCategory) {
+            gallery.setCategory(category(categoryId));
         }
         if (image != null && !image.isEmpty()) {
             fileStorageService.deleteFile(gallery.getImagePath());
@@ -64,6 +73,14 @@ public class GalleryService {
         }
 
         return galleryRepository.save(gallery);
+    }
+
+    private GalleryCategory category(Long categoryId) {
+        if (categoryId == null) {
+            return null;
+        }
+        return galleryCategoryRepository.findById(categoryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Gallery category not found"));
     }
 
     public void deleteImage(Long id) {

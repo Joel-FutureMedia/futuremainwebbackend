@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
@@ -145,6 +146,36 @@ public class FileStorageService {
             return "DOCUMENT";
         }
         return "UNKNOWN";
+    }
+
+    public String storeBytes(byte[] data, String subFolder, String originalName) {
+        if (data == null || data.length == 0) {
+            throw new BadRequestException("File is empty");
+        }
+        String ext = "bin";
+        if (originalName != null && originalName.contains(".")) {
+            ext = originalName.substring(originalName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        }
+        String contentType = switch (ext) {
+            case "png" -> "image/png";
+            case "webp" -> "image/webp";
+            case "gif" -> "image/gif";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "svg" -> "image/svg+xml";
+            default -> "application/octet-stream";
+        };
+        try {
+            String objectKey = trimSlash(subFolder) + "/" + UUID.randomUUID() + "." + ext;
+            minioClient.putObject(PutObjectArgs.builder()
+                    .bucket(bucket)
+                    .object(objectKey)
+                    .stream(new ByteArrayInputStream(data), data.length, -1)
+                    .contentType(contentType)
+                    .build());
+            return toPublicUrl(objectKey);
+        } catch (Exception e) {
+            throw new BadRequestException("Failed to store file in MinIO: " + e.getMessage());
+        }
     }
 
     public void deleteFile(String storedPathOrUrl) {

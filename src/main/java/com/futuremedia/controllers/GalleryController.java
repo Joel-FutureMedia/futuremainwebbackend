@@ -28,11 +28,12 @@ public class GalleryController {
     @PostMapping(value = "/single", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<Gallery>> uploadSingle(
             @RequestParam(required = false) String title,
+            @RequestParam(required = false) Long categoryId,
             @RequestParam("image") MultipartFile image,
             Authentication authentication) {
 
         User user = authService.getCurrentUser(authentication.getName());
-        Gallery gallery = galleryService.uploadSingle(title, image, user);
+        Gallery gallery = galleryService.uploadSingle(title, image, categoryId, user);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Image uploaded successfully", gallery));
     }
@@ -40,11 +41,12 @@ public class GalleryController {
     @PostMapping(value = "/multiple", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<List<Gallery>>> uploadMultiple(
             @RequestParam(required = false) String title,
+            @RequestParam(required = false) Long categoryId,
             @RequestParam("images") MultipartFile[] images,
             Authentication authentication) {
 
         User user = authService.getCurrentUser(authentication.getName());
-        List<Gallery> galleries = galleryService.uploadMultiple(title, images, user);
+        List<Gallery> galleries = galleryService.uploadMultiple(title, images, categoryId, user);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Images uploaded successfully", galleries));
     }
@@ -53,9 +55,11 @@ public class GalleryController {
     public ResponseEntity<ApiResponse<Gallery>> updateImage(
             @PathVariable Long id,
             @RequestParam(required = false) String title,
-            @RequestParam(value = "image", required = false) MultipartFile image) {
+            @RequestParam(value = "image", required = false) MultipartFile image,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(defaultValue = "false") boolean updateCategory) {
 
-        Gallery gallery = galleryService.updateImage(id, title, image);
+        Gallery gallery = galleryService.updateImage(id, title, image, categoryId, updateCategory);
         return ResponseEntity.ok(ApiResponse.ok("Gallery image updated successfully", gallery));
     }
 
