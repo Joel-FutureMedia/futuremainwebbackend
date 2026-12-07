@@ -39,6 +39,7 @@ public class WebsiteContentSeeder {
     @Autowired private DepartmentRepository departmentRepository;
     @Autowired private AccessRoleRepository accessRoleRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private NewsRepository newsRepository;
     @Autowired private FileStorageService fileStorageService;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -73,6 +74,7 @@ public class WebsiteContentSeeder {
         refreshDigitalOffers(root);
         if (conferenceHighlightRepository.count() == 0) seedConference(root);
         if (insightMetricRepository.count() == 0) seedInsights(root);
+        if (newsRepository.count() == 0) seedNews(root);
         refreshAudienceTag();
     }
 
@@ -339,6 +341,31 @@ public class WebsiteContentSeeder {
         item.setSortOrder(order);
         item.setActive(true);
         conferenceHighlightRepository.save(item);
+    }
+
+    private void seedNews(Path root) {
+        User owner = userRepository.findByEmail(superAdminEmail.toLowerCase(Locale.ROOT))
+                .or(() -> userRepository.findByEmail(superAdminEmail))
+                .orElse(null);
+        if (owner == null) {
+            log.warn("Skipping news seed, super admin user was not found");
+            return;
+        }
+        story(root, owner, "Future of Business 2026 sells out its first day", "Nedbank Future of Business returns with record sponsor interest.", "/assets/news/news01.webp");
+        story(root, owner, "99FM takes the Conversation Café on the road", "Live broadcasts, giveaways and street interviews across Windhoek.", "/assets/news/news02.webp");
+        story(root, owner, "Fresh FM and Omulunga campaigns draw the crowds", "Brand activations connect advertisers to northern Namibia.", "/assets/news/news03.webp");
+    }
+
+    private void story(Path root, User owner, String title, String description, String image) {
+        News item = new News();
+        item.setTitle(title);
+        item.setDescription(description);
+        item.setMediaPath(upload(root, image, "news"));
+        item.setMediaType("IMAGE");
+        item.setCreatedBy(owner);
+        item.setApprovedBy(owner);
+        item.setApprovalStatus(ApprovalStatus.APPROVED);
+        newsRepository.save(item);
     }
 
     private void seedInsights(Path root) {
