@@ -20,35 +20,45 @@ import java.util.Set;
 @Component
 public class AccessPermissionFilter extends OncePerRequestFilter {
 
-    private record Rule(String prefix, String... permissions) {}
+    private record Rule(String prefix, String methods, String... permissions) {}
+
+    private static Rule allow(String prefix, String... permissions) {
+        return new Rule(prefix, null, permissions);
+    }
+
+    private static Rule allowWhen(String method, String prefix, String... permissions) {
+        return new Rule(prefix, method, permissions);
+    }
 
     private static final List<Rule> RULES = List.of(
-            new Rule("/api/testimonials", "home.testimonials"),
-            new Rule("/api/offer-enquiries", "advertise.enquiries"),
-            new Rule("/api/offers", "advertise.offers", "brands.catalog"),
-            new Rule("/api/conference/requests", "conferences.requests"),
-            new Rule("/api/conference", "conferences.content"),
-            new Rule("/api/insights", "insights.content"),
-            new Rule("/api/media-audit", "insights.audits"),
-            new Rule("/api/news", "news.manage"),
-            new Rule("/api/gallery-categories", "gallery.manage"),
-            new Rule("/api/gallery", "gallery.manage"),
-            new Rule("/api/vacancies", "vacancies.manage"),
-            new Rule("/api/applications", "applications.jobs"),
-            new Rule("/api/contact", "contacts.inbox"),
-            new Rule("/api/subscriptions", "newsletter.manage"),
-            new Rule("/api/leads", "leads.manage"),
-            new Rule("/api/gated-documents", "documents.manage"),
-            new Rule("/api/freelancer-applications", "applications.freelancers"),
-            new Rule("/api/freelancers", "freelancers.manage"),
-            new Rule("/api/shopbeat", "shopbeat.manage"),
-            new Rule("/api/events", "events.manage"),
-            new Rule("/api/banners", "banners.manage"),
-            new Rule("/api/email-templates", "email.manage"),
-            new Rule("/api/email-campaigns", "email.manage"),
-            new Rule("/api/sales", "catalog.manage"),
-            new Rule("/api/services", "catalog.manage"),
-            new Rule("/api/brands", "brands.catalog")
+            allowWhen("GET", "/api/leads/sources", "catalog.manage", "leads.manage", "email.manage"),
+            allow("/api/leads/sources", "catalog.manage"),
+            allow("/api/testimonials", "home.testimonials"),
+            allow("/api/offer-enquiries", "advertise.enquiries"),
+            allow("/api/offers", "advertise.offers", "brands.catalog"),
+            allow("/api/conference/requests", "conferences.requests"),
+            allow("/api/conference", "conferences.content"),
+            allow("/api/insights", "insights.content"),
+            allow("/api/media-audit", "insights.audits"),
+            allow("/api/news", "news.manage"),
+            allow("/api/gallery-categories", "gallery.manage"),
+            allow("/api/gallery", "gallery.manage"),
+            allow("/api/vacancies", "vacancies.manage"),
+            allow("/api/applications", "applications.jobs"),
+            allow("/api/contact", "contacts.inbox"),
+            allow("/api/subscriptions", "newsletter.manage"),
+            allow("/api/leads", "leads.manage"),
+            allow("/api/gated-documents", "documents.manage"),
+            allow("/api/freelancer-applications", "applications.freelancers"),
+            allow("/api/freelancers", "freelancers.manage"),
+            allow("/api/shopbeat", "shopbeat.manage"),
+            allow("/api/events", "events.manage"),
+            allow("/api/banners", "banners.manage"),
+            allow("/api/email-templates", "email.manage"),
+            allow("/api/email-campaigns", "email.manage"),
+            allow("/api/sales", "catalog.manage"),
+            allow("/api/services", "catalog.manage"),
+            allow("/api/brands", "brands.catalog")
     );
 
     @Autowired
@@ -58,7 +68,7 @@ public class AccessPermissionFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (isOpen(request.getMethod(), path)) {
+        if (path.startsWith("/api/auth") || isOpen(request.getMethod(), path)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -74,7 +84,7 @@ public class AccessPermissionFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
-        String[] required = required(path);
+        String[] required = required(request.getMethod(), path);
         if (required == null) {
             filterChain.doFilter(request, response);
             return;
@@ -120,13 +130,24 @@ public class AccessPermissionFilter extends OncePerRequestFilter {
         return "GET".equalsIgnoreCase(method) && path.startsWith("/api/gated-documents/download/");
     }
 
-    private String[] required(String path) {
+    private String[] required(String method, String path) {
         String[] match = null;
         int length = -1;
+        boolean specific = false;
+        String verb = method == null ? "" : method.toUpperCase();
         for (Rule rule : RULES) {
-            if (path.startsWith(rule.prefix()) && rule.prefix().length() > length) {
+            if (!path.startsWith(rule.prefix())) {
+                continue;
+            }
+            boolean methodSpecific = rule.methods() != null;
+            if (methodSpecific && !rule.methods().contains(verb)) {
+                continue;
+            }
+            int size = rule.prefix().length();
+            if (size > length || (size == length && methodSpecific && !specific)) {
                 match = rule.permissions();
-                length = rule.prefix().length();
+                length = size;
+                specific = methodSpecific;
             }
         }
         return match;

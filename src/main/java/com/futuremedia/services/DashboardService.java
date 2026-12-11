@@ -25,6 +25,8 @@ import com.futuremedia.repositories.NewsRepository;
 import com.futuremedia.repositories.ShopbeatDemoRequestRepository;
 import com.futuremedia.repositories.SubscriptionRepository;
 import com.futuremedia.repositories.VacancyRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -159,23 +161,27 @@ public class DashboardService {
 
     private List<Map<String, Object>> recent() {
         List<Map<String, Object>> items = new ArrayList<>();
-        take(leadRepository.findAllByOrderByCapturedDateDesc(), 8).forEach(lead ->
+        latest(leadRepository, 8, "capturedDate").forEach(lead ->
                 items.add(activity("Lead", lead.getName(), lead.getEmail(), sourceName(lead), lead.getCapturedDate())));
-        take(contactUsRepository.findAllByOrderBySubmittedDateDesc(), 6).forEach(contact ->
+        latest(contactUsRepository, 6, "submittedDate").forEach(contact ->
                 items.add(activity("Contact Us", contact.getName(), contact.getEmail(), brandName(contact), contact.getSubmittedDate())));
-        take(mediaAuditRepository.findAllByOrderBySubmittedDateDesc(), 6).forEach(audit ->
+        latest(mediaAuditRepository, 6, "submittedDate").forEach(audit ->
                 items.add(activity("Media Audit", audit.getName(), audit.getEmail(), audit.getCompany(), audit.getSubmittedDate())));
-        take(shopbeatDemoRequestRepository.findAllByOrderBySubmittedDateDesc(), 6).forEach(request ->
+        latest(shopbeatDemoRequestRepository, 6, "submittedDate").forEach(request ->
                 items.add(activity("Shopbeat", request.getName(), request.getEmail(), request.getCompany(), request.getSubmittedDate())));
-        take(subscriptionRepository.findAllByOrderBySubscribedDateDesc(), 6).forEach(sub ->
+        latest(subscriptionRepository, 6, "subscribedDate").forEach(sub ->
                 items.add(activity("Newsletter", sub.getFullName(), sub.getEmail(), sub.getLanguage() != null ? sub.getLanguage().name() : "ENGLISH", sub.getSubscribedDate())));
-        take(jobApplicationRepository.findAllByOrderByAppliedDateDesc(), 6).forEach(app ->
+        latest(jobApplicationRepository, 6, "appliedDate").forEach(app ->
                 items.add(activity("Application", app.getName() + " " + app.getSurname(), null, vacancyTitle(app), app.getAppliedDate())));
-        take(freelancerApplicationRepository.findAllByOrderByAppliedDateDesc(), 6).forEach(app ->
+        latest(freelancerApplicationRepository, 6, "appliedDate").forEach(app ->
                 items.add(activity("Freelancer", app.getName() + " " + app.getSurname(), app.getEmail(),
                         app.getRole() != null ? app.getRole().getTitle() : "Freelancer", app.getAppliedDate())));
         items.sort(Comparator.comparing((Map<String, Object> item) -> (Comparable) item.get("sort")).reversed());
         return items.size() > 18 ? items.subList(0, 18) : items;
+    }
+
+    private <T> List<T> latest(org.springframework.data.jpa.repository.JpaRepository<T, ?> repository, int limit, String field) {
+        return repository.findAll(PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, field))).getContent();
     }
 
     private Map<String, Object> activity(String source, String name, String email, String detail, LocalDateTime at) {
@@ -187,13 +193,6 @@ public class DashboardService {
         item.put("at", at);
         item.put("sort", at != null ? at : LocalDate.EPOCH.atStartOfDay());
         return item;
-    }
-
-    private <T> List<T> take(List<T> values, int limit) {
-        if (values == null || values.isEmpty()) {
-            return List.of();
-        }
-        return values.size() > limit ? values.subList(0, limit) : values;
     }
 
     private String sourceName(Lead lead) {
