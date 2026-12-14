@@ -141,6 +141,12 @@ public class SecurityConfig {
                 "https://finalview.simplyfound.com.na",
                 "https://futuremedia.fulcrum.com.na",
                 "https://*.fulcrum.com.na",
+                "https://futuremedia.com.na",
+                "https://www.futuremedia.com.na",
+                "https://test.futuremedia.com.na",
+                "http://futuremedia.com.na",
+                "http://www.futuremedia.com.na",
+                "http://test.futuremedia.com.na",
                 "http://localhost:*",
                 "http://127.0.0.1:*"
         ));
@@ -163,7 +169,7 @@ public class SecurityConfig {
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                     throws ServletException, IOException {
                 String origin = request.getHeader("Origin");
-                if (origin != null && (origin.equals("https://futuremedia.fulcrum.com.na") || origin.endsWith(".fulcrum.com.na") || origin.startsWith("http://localhost") || origin.startsWith("http://127.0.0.1"))) {
+                if (allowedSite(origin)) {
                     response.setHeader("Access-Control-Allow-Origin", origin);
                     response.setHeader("Vary", "Origin");
                     response.setHeader("Access-Control-Allow-Credentials", "true");
@@ -200,6 +206,17 @@ public class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    private static boolean allowedSite(String origin) {
+        if (origin == null) return false;
+        return origin.equals("https://futuremedia.fulcrum.com.na")
+                || origin.endsWith(".fulcrum.com.na")
+                || origin.equals("https://futuremedia.com.na")
+                || origin.equals("http://futuremedia.com.na")
+                || origin.endsWith(".futuremedia.com.na")
+                || origin.startsWith("http://localhost")
+                || origin.startsWith("http://127.0.0.1");
     }
 
     private static void writeJson(HttpServletResponse response, int status, String message) throws IOException {
