@@ -3,6 +3,7 @@ package com.futuremedia.controllers;
 import com.futuremedia.models.ApiResponse;
 import com.futuremedia.models.Role;
 import com.futuremedia.models.User;
+import com.futuremedia.services.AuthService;
 import com.futuremedia.services.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,9 @@ public class UserController {
 
     @Autowired
     private UserService userService;
+
+    @Autowired
+    private AuthService authService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<Map<String, Object>>> createUser(@RequestBody Map<String, Object> body) {
@@ -99,6 +103,12 @@ public class UserController {
     @PutMapping("/{id}/disable")
     public ResponseEntity<ApiResponse<Map<String, Object>>> disableUser(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok("User disabled", toSafeMap(userService.disableUser(id))));
+    }
+
+    @PostMapping("/{id}/change-password")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> changePassword(@PathVariable Long id) {
+        Map<String, Object> data = authService.sendPasswordChangeEmail(id);
+        return ResponseEntity.ok(ApiResponse.ok("Password change email sent", data));
     }
 
     private Map<String, Object> toSafeMap(User user) {

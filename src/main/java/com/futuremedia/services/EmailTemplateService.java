@@ -47,16 +47,17 @@ public class EmailTemplateService {
 
     public Map<String, String> defaults() {
         Map<String, String> defaults = new LinkedHashMap<>();
-        defaults.put("headerColor", "#0b1f3a");
+        defaults.put("headerColor", "#0a1550");
         defaults.put("headerTextColor", "#ffffff");
         defaults.put("bodyColor", "#ffffff");
         defaults.put("bodyTextColor", "#334155");
-        defaults.put("footerColor", "#0b1f3a");
-        defaults.put("footerTextColor", "#a8c0d8");
-        defaults.put("ctaButtonColor", "#1a73e8");
+        defaults.put("footerColor", "#0a1550");
+        defaults.put("footerTextColor", "#d7e0ef");
+        defaults.put("ctaButtonColor", "#e3564e");
         defaults.put("ctaTextColor", "#ffffff");
         defaults.put("logoUrl", logoUrl);
         defaults.put("placeholders", "{{name}}, {{email}}, {{company}}");
+        defaults.put("footerText", "Want to talk to sales?\nUnit 42 & 44, Hyper Motor City, Maxwell Street, Windhoek, Namibia\nPhone: +264 83 000 1000\nEmail: sales@futuremedia.com.na");
         return defaults;
     }
 
@@ -173,13 +174,13 @@ public class EmailTemplateService {
 
     public String renderHtml(EmailTemplate template, String name, String email, String company,
                              List<EmailCampaignImage> campaignImages) {
-        String headerColor = safeColor(template.getHeaderColor(), "#0b1f3a");
+        String headerColor = safeColor(template.getHeaderColor(), "#0a1550");
         String headerText = safeColor(template.getHeaderTextColor(), "#ffffff");
         String bodyColor = safeColor(template.getBodyColor(), "#ffffff");
         String bodyText = safeColor(template.getBodyTextColor(), "#334155");
-        String footerColor = safeColor(template.getFooterColor(), "#0b1f3a");
-        String footerText = safeColor(template.getFooterTextColor(), "#a8c0d8");
-        String ctaBg = safeColor(template.getCtaButtonColor(), "#f08b8b");
+        String footerColor = safeColor(template.getFooterColor(), "#0a1550");
+        String footerText = safeColor(template.getFooterTextColor(), "#d7e0ef");
+        String ctaBg = safeColor(template.getCtaButtonColor(), "#e3564e");
         String ctaFg = safeColor(template.getCtaTextColor(), "#ffffff");
 
         String displayName = name != null ? name.trim() : "there";
@@ -232,12 +233,12 @@ public class EmailTemplateService {
                   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
                   <title>__TITLE__</title>
                 </head>
-                <body style="margin:0;padding:0;background-color:#06101c;font-family:Arial,Helvetica,sans-serif;">
+                <body style="margin:0;padding:0;background-color:#eef2f7;font-family:Inter,Arial,Helvetica,sans-serif;">
                   __PREHEADER__
-                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#06101c;padding:28px 12px;">
+                  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eef2f7;padding:28px 12px;">
                     <tr>
                       <td align="center">
-                        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="background:__BODY_COLOR__;border-radius:18px;overflow:hidden;">
+                        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="background:__BODY_COLOR__;border-radius:18px;overflow:hidden;box-shadow:0 12px 36px rgba(10,21,80,.12);">
                           __HEADER_IMAGES__
                           <tr>
                             <td style="background:__HEADER_COLOR__;padding:32px 36px 28px;text-align:center;">
@@ -245,6 +246,9 @@ public class EmailTemplateService {
                               __HEADER_HEADLINE__
                               __HEADER_SUB__
                             </td>
+                          </tr>
+                          <tr>
+                            <td style="height:4px;background:#e3564e;font-size:0;line-height:0;">&nbsp;</td>
                           </tr>
                           <tr>
                             <td style="background:__BODY_COLOR__;padding:32px 36px 8px;">
@@ -261,11 +265,11 @@ public class EmailTemplateService {
                             </td>
                           </tr>
                           <tr>
-                            <td style="background:__FOOTER_COLOR__;padding:28px 32px;text-align:center;">
+                            <td style="background:__FOOTER_COLOR__;padding:28px 32px;text-align:left;">
                               __FOOTER_IMAGES__
                               <div style="color:__FOOTER_TEXT__;font-size:13px;line-height:1.7;">__FOOTER_CONTENT__</div>
-                              <p style="color:__FOOTER_TEXT__;margin:16px 0 0;font-size:11px;opacity:0.8;">Future Media &middot; Namibia</p>
-                              <p style="color:__FOOTER_TEXT__;margin:8px 0 0;font-size:11px;opacity:0.7;">
+                              <p style="color:__FOOTER_TEXT__;margin:16px 0 0;font-size:12px;opacity:0.9;">Future Media &middot; Namibia</p>
+                              <p style="color:__FOOTER_TEXT__;margin:8px 0 0;font-size:11px;opacity:0.75;">
                                 You are receiving this email because you connected with Future Media.
                                 <a href="__FRONTEND_URL__" style="color:__FOOTER_TEXT__;text-decoration:underline;">Visit our website</a>
                               </p>
@@ -358,7 +362,7 @@ public class EmailTemplateService {
             template.setActive(asBoolean(body.get("active"), true));
         }
         if (template.getHeaderColor() == null) {
-            template.setHeaderColor("#0b1f3a");
+            template.setHeaderColor("#0a1550");
         }
         if (template.getHeaderTextColor() == null) {
             template.setHeaderTextColor("#ffffff");
@@ -370,16 +374,19 @@ public class EmailTemplateService {
             template.setBodyTextColor("#334155");
         }
         if (template.getFooterColor() == null) {
-            template.setFooterColor("#0b1f3a");
+            template.setFooterColor("#0a1550");
         }
         if (template.getFooterTextColor() == null) {
-            template.setFooterTextColor("#a8c0d8");
+            template.setFooterTextColor("#d7e0ef");
         }
         if (template.getCtaButtonColor() == null) {
-            template.setCtaButtonColor("#1a73e8");
+            template.setCtaButtonColor("#e3564e");
         }
         if (template.getCtaTextColor() == null) {
             template.setCtaTextColor("#ffffff");
+        }
+        if (template.getFooterText() == null || template.getFooterText().isBlank()) {
+            template.setFooterText("Want to talk to sales?\nUnit 42 & 44, Hyper Motor City, Maxwell Street, Windhoek, Namibia\nPhone: +264 83 000 1000\nEmail: sales@futuremedia.com.na");
         }
     }
 
