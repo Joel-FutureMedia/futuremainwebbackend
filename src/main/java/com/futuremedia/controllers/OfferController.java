@@ -92,8 +92,15 @@ public class OfferController {
             @RequestParam(required = false) String sortOrder,
             @RequestParam(required = false) String slug,
             @RequestParam(value = "image", required = false) MultipartFile image) {
-        return ResponseEntity.ok(ApiResponse.ok("Offer updated", offerService.save(parseId(id), fields(
-                title, brandName, brandKey, categoryId, subtitle, description, whenText, withHost, benefits, prime, fit, published, sortOrder, slug), image)));
+        // Missing/invalid ids (e.g. cached admin JS calling /api/offers/undefined) create a new offer.
+        // The database still assigns the real id automatically.
+        Long offerId = tryParseId(id);
+        Map<String, String> payload = fields(
+                title, brandName, brandKey, categoryId, subtitle, description, whenText, withHost, benefits, prime, fit, published, sortOrder, slug);
+        if (offerId == null) {
+            return ResponseEntity.ok(ApiResponse.ok("Offer saved", offerService.save(null, payload, image)));
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Offer updated", offerService.save(offerId, payload, image)));
     }
 
     private Map<String, String> fields(String title, String brandName, String brandKey, String categoryId, String subtitle,
@@ -149,13 +156,21 @@ public class OfferController {
     }
 
     private Long parseId(String id) {
+        Long value = tryParseId(id);
+        if (value == null) {
+            throw new com.futuremedia.models.BadRequestException("Offer id is missing");
+        }
+        return value;
+    }
+
+    private Long tryParseId(String id) {
         if (id == null || id.isBlank() || "undefined".equalsIgnoreCase(id) || "null".equalsIgnoreCase(id)) {
-            throw new com.futuremedia.models.BadRequestException("Offer id is missing. Save this as a new offer instead of editing.");
+            return null;
         }
         try {
             return Long.valueOf(id.trim());
         } catch (NumberFormatException ex) {
-            throw new com.futuremedia.models.BadRequestException("Invalid offer id");
+            return null;
         }
     }
 }
