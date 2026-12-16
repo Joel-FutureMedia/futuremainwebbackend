@@ -76,7 +76,7 @@ public class OfferController {
 
     @PutMapping(value = "/api/offers/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<Offer>> update(
-            @PathVariable Long id,
+            @PathVariable String id,
             @RequestParam String title,
             @RequestParam String brandName,
             @RequestParam(required = false) String brandKey,
@@ -92,7 +92,7 @@ public class OfferController {
             @RequestParam(required = false) String sortOrder,
             @RequestParam(required = false) String slug,
             @RequestParam(value = "image", required = false) MultipartFile image) {
-        return ResponseEntity.ok(ApiResponse.ok("Offer updated", offerService.save(id, fields(
+        return ResponseEntity.ok(ApiResponse.ok("Offer updated", offerService.save(parseId(id), fields(
                 title, brandName, brandKey, categoryId, subtitle, description, whenText, withHost, benefits, prime, fit, published, sortOrder, slug), image)));
     }
 
@@ -118,8 +118,8 @@ public class OfferController {
     }
 
     @DeleteMapping("/api/offers/{id}")
-    public ResponseEntity<ApiResponse<Object>> delete(@PathVariable Long id) {
-        offerService.delete(id);
+    public ResponseEntity<ApiResponse<Object>> delete(@PathVariable String id) {
+        offerService.delete(parseId(id));
         return ResponseEntity.ok(ApiResponse.ok("Offer deleted"));
     }
 
@@ -146,5 +146,16 @@ public class OfferController {
     private Integer integer(Object value) {
         if (value == null || value.toString().isBlank()) return null;
         return Integer.valueOf(value.toString());
+    }
+
+    private Long parseId(String id) {
+        if (id == null || id.isBlank() || "undefined".equalsIgnoreCase(id) || "null".equalsIgnoreCase(id)) {
+            throw new com.futuremedia.models.BadRequestException("Offer id is missing. Save this as a new offer instead of editing.");
+        }
+        try {
+            return Long.valueOf(id.trim());
+        } catch (NumberFormatException ex) {
+            throw new com.futuremedia.models.BadRequestException("Invalid offer id");
+        }
     }
 }

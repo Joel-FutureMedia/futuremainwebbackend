@@ -12,7 +12,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
@@ -80,6 +85,98 @@ public class FileStorageService {
         }
 
         return store(file, subFolder);
+    }
+
+    /**
+     * Store an offer/cover image cropped and fitted to 1920×1080 (16:9).
+     * Center-crops to 16:9 then scales to exact cover size so every upload fills the widget cleanly.
+     */
+    public String storeCoverImage1920(MultipartFile file, String subFolder) {
+        validateNotEmpty(file);
+        String ext = getExtension(file.getOriginalFilename());
+        String contentType = mime(file);
+        if (!IMAGE_EXTENSIONS.contains(ext) && !IMAGE_MIME.contains(contentType)) {
+            throw new BadRequestException(
+                    "Invalid file type. Only images (jpg, jpeg, png, webp) are allowed.");
+        }
+
+        try {
+            BufferedImage source = ImageIO.read(file.getInputStream());
+            if (source == null) {
+                // Decoder unavailable (e.g. some webp builds) — store original so upload still succeeds.
+                return store(file, subFolder);
+            }
+
+            final int targetW = 1920;
+            final int targetH = 1080;
+            double targetRatio = (double) targetW / targetH;
+            int srcW = source.getWidth();
+            int srcH = source.getHeight();
+            if (srcW <= 0 || srcH <= 0) {
+                throw new BadRequestException("Could not read image dimensions");
+            }
+
+            double srcRatio = (double) srcW / srcH;
+            int cropW = srcW;
+            int cropH = srcH;
+            int cropX = 0;
+            int cropY = 0;
+            if (srcRatio > targetRatio) {
+                // Too wide — crop sides
+                cropW = (int) Math.round(srcH * targetRatio);
+                cropX = (srcW - cropW) / 2;
+            } else if (srcRatio < targetRatio) {
+                // Too tall — crop top/bottom
+                cropH = (int) Math.round(srcW / targetRatio);
+                cropY = (srcH - cropH) / 2;
+            }
+
+            BufferedImage cropped = source.getSubimage(
+                    Math.max(0, cropX),
+                    Math.max(0, cropY),
+                    Math.min(cropW, srcW),
+                    Math.min(cropH, srcH)
+            );
+
+            BufferedImage cover = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = cover.createGraphics();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.drawImage(cropped, 0, 0, targetW, targetH, null);
+            } finally {
+                g.dispose();
+            }
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            String outExt = "jpg";
+            String outMime = "image/jpeg";
+            if ("png".equals(ext) || "image/png".equals(contentType)) {
+                outExt = "png";
+                outMime = "image/png";
+                ImageIO.write(cover, "png", out);
+            } else {
+                ImageIO.write(cover, "jpg", out);
+            }
+            byte[] bytes = out.toByteArray();
+            if (bytes.length == 0) {
+                throw new BadRequestException("Failed to encode cover image");
+            }
+
+            String objectKey = trimSlash(subFolder) + "/" + UUID.randomUUID() + "." + outExt;
+            minioClient.putObject(PutObjectArgs.builder()
+                    .bucket(bucket)
+                    .object(objectKey)
+                    .stream(new ByteArrayInputStream(bytes), bytes.length, -1)
+                    .contentType(outMime)
+                    .build());
+            return toPublicUrl(objectKey);
+        } catch (BadRequestException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BadRequestException("Failed to process cover image: " + e.getMessage());
+        }
     }
 
     public String storeImageOrPdf(MultipartFile file, String subFolder) {

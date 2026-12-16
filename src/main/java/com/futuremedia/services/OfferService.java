@@ -74,8 +74,7 @@ public class OfferService {
         }
         Offer offer = id == null ? new Offer() : offerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Offer not found"));
-        Long categoryId = fields.get("categoryId") == null || fields.get("categoryId").isBlank()
-                ? null : Long.valueOf(fields.get("categoryId"));
+        Long categoryId = parseLong(fields.get("categoryId"), "category");
         if (categoryId == null) {
             throw new BadRequestException("Category is required");
         }
@@ -92,11 +91,12 @@ public class OfferService {
         offer.setPrime(blank(fields.get("prime"), ""));
         offer.setFit("contain".equalsIgnoreCase(fields.get("fit")) ? "contain" : "cover");
         offer.setPublished(!"false".equalsIgnoreCase(fields.get("published")));
-        if (fields.get("sortOrder") != null && !fields.get("sortOrder").isBlank()) {
-            offer.setSortOrder(Integer.parseInt(fields.get("sortOrder")));
+        Integer sortOrder = parseInteger(fields.get("sortOrder"), "sort order");
+        if (sortOrder != null) {
+            offer.setSortOrder(sortOrder);
         }
         String slug = fields.get("slug");
-        if (slug == null || slug.isBlank()) {
+        if (slug == null || slug.isBlank() || "undefined".equalsIgnoreCase(slug) || "null".equalsIgnoreCase(slug)) {
             slug = offer.getBrandKey() + "-" + slug(title);
         }
         slug = uniqueSlug(slug, offer.getId());
@@ -105,7 +105,8 @@ public class OfferService {
             if (offer.getImageUrl() != null) {
                 fileStorageService.deleteFile(offer.getImageUrl());
             }
-            offer.setImageUrl(fileStorageService.storeImageOnly(image, "offers"));
+            // Crop/fit every offer cover to 1920×1080 (16:9).
+            offer.setImageUrl(fileStorageService.storeCoverImage1920(image, "offers"));
         }
         if (offer.getImageUrl() == null || offer.getImageUrl().isBlank()) {
             throw new BadRequestException("An image is required");
@@ -240,5 +241,27 @@ public class OfferService {
 
     private String blank(String value, String fallback) {
         return value == null ? fallback : value.trim();
+    }
+
+    private Long parseLong(String value, String label) {
+        if (value == null || value.isBlank() || "undefined".equalsIgnoreCase(value) || "null".equalsIgnoreCase(value)) {
+            return null;
+        }
+        try {
+            return Long.valueOf(value.trim());
+        } catch (NumberFormatException ex) {
+            throw new BadRequestException("Invalid " + label + " value");
+        }
+    }
+
+    private Integer parseInteger(String value, String label) {
+        if (value == null || value.isBlank() || "undefined".equalsIgnoreCase(value) || "null".equalsIgnoreCase(value)) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(value.trim());
+        } catch (NumberFormatException ex) {
+            throw new BadRequestException("Invalid " + label + " value");
+        }
     }
 }

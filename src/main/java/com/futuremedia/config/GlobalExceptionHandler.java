@@ -93,10 +93,25 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.fail(message));
     }
 
+    @ExceptionHandler(NumberFormatException.class)
+    public ResponseEntity<ApiResponse<Object>> handleNumberFormat(NumberFormatException ex) {
+        String raw = ex.getMessage() == null ? "" : ex.getMessage();
+        if (raw.contains("undefined") || raw.contains("null")) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.fail("A required id was missing. Please create this as a new post instead of editing."));
+        }
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.fail("Invalid number value in the form"));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGeneral(Exception ex) {
         String root = rootSqlMessage(ex);
         String message = root != null ? root : (ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred");
+        if (message != null && message.contains("For input string: \"undefined\"")) {
+            message = "A required id was missing. Please create this as a new post instead of editing.";
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.fail(message));
+        }
         System.err.println("Unhandled error: " + message);
         ex.printStackTrace();
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
