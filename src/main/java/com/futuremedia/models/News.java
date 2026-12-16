@@ -42,7 +42,7 @@ public class News {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private ApprovalStatus approvalStatus = ApprovalStatus.PENDING;
+    private ApprovalStatus approvalStatus = ApprovalStatus.APPROVED;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdDate;

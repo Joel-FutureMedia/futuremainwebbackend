@@ -1,9 +1,12 @@
 package com.futuremedia.controllers;
 
 import com.futuremedia.models.ApiResponse;
+import com.futuremedia.models.User;
 import com.futuremedia.services.AuthService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -43,5 +46,17 @@ public class AuthController {
                 body.get("confirmPassword")
         );
         return ResponseEntity.ok(ApiResponse.ok("Password updated", data));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<?>> refresh(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getPrincipal() == null
+                || "anonymousUser".equals(String.valueOf(authentication.getPrincipal()))) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.fail("Please sign in again."));
+        }
+        User user = authService.getCurrentUser(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.ok("Session refreshed", authService.refreshSession(user)));
     }
 }

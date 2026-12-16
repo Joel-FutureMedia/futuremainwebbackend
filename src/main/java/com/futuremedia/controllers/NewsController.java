@@ -35,7 +35,7 @@ public class NewsController {
         User user = authService.getCurrentUser(authentication.getName());
         News news = newsService.createNews(title, description, media, user);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("News created successfully", news));
+                .body(ApiResponse.ok("News published successfully", news));
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

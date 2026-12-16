@@ -218,6 +218,13 @@ public class AuthService {
                 .orElseThrow(() -> new UnauthorizedException("User not found"));
     }
 
+    public Map<String, Object> refreshSession(User user) {
+        if (user == null || !user.isEnabled()) {
+            throw new UnauthorizedException("Please sign in again.");
+        }
+        return issueSession(user);
+    }
+
     private Map<String, Object> issueSession(User user) {
         UserDetails userDetails = customUserDetailsService.loadUserByUsername(user.getEmail());
         Map<String, Object> claims = new HashMap<>();

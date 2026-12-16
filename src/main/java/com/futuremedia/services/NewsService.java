@@ -5,6 +5,8 @@ import com.futuremedia.repositories.NewsRepository;
 import com.futuremedia.repositories.SubscriptionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -12,7 +14,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 @Service
-public class NewsService {
+public class NewsService implements ApplicationRunner {
 
     @Autowired
     private NewsRepository newsRepository;
@@ -29,6 +31,30 @@ public class NewsService {
     @Value("${server.port}")
     private String serverPort;
 
+    @Value("${app.backend.url:}")
+    private String backendUrl;
+
+    /**
+     * Admin posts go live immediately — no approval queue.
+     * Promote any leftover pending stories on startup.
+     */
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        List<News> pending = newsRepository.findByApprovalStatusOrderByCreatedDateDesc(ApprovalStatus.PENDING);
+        if (pending.isEmpty()) {
+            return;
+        }
+        for (News news : pending) {
+            news.setApprovalStatus(ApprovalStatus.APPROVED);
+            if (news.getApprovedBy() == null) {
+                news.setApprovedBy(news.getCreatedBy());
+            }
+            newsRepository.save(news);
+        }
+        System.out.println("Published " + pending.size() + " previously pending news stories.");
+    }
+
     public News createNews(String title, String description, MultipartFile media, User currentUser) {
         validateContent(title, description);
         if (media == null || media.isEmpty()) {
@@ -44,32 +70,22 @@ public class NewsService {
         news.setMediaPath(mediaPath);
         news.setMediaType(mediaType);
         news.setCreatedBy(currentUser);
+        news.setApprovedBy(currentUser);
+        news.setApprovalStatus(ApprovalStatus.APPROVED);
 
-        // Super Admin posts are auto-approved
-        if (currentUser.getRole() == Role.SUPER_ADMIN) {
-            news.setApprovalStatus(ApprovalStatus.APPROVED);
-            news.setApprovedBy(currentUser);
-            News saved = newsRepository.save(news);
-            sendNewsletterToSubscribers(saved);
-            return saved;
-        }
-
-        news.setApprovalStatus(ApprovalStatus.PENDING);
-        return newsRepository.save(news);
+        News saved = newsRepository.save(news);
+        sendNewsletterToSubscribers(saved);
+        return saved;
     }
 
     public News updateNews(Long id, String title, String description, MultipartFile media, User currentUser) {
         News news = getById(id);
 
-        boolean isOwner = news.getCreatedBy().getId().equals(currentUser.getId());
+        boolean isOwner = news.getCreatedBy() != null && news.getCreatedBy().getId().equals(currentUser.getId());
         boolean isSuperAdmin = currentUser.getRole() == Role.SUPER_ADMIN;
 
         if (!isOwner && !isSuperAdmin) {
             throw new UnauthorizedException("You can only edit your own news");
-        }
-
-        if (!isSuperAdmin && news.getApprovalStatus() == ApprovalStatus.APPROVED) {
-            throw new BadRequestException("Approved news cannot be edited by normal users. Contact Super Admin.");
         }
 
         if (title != null && !title.isBlank()) {
@@ -84,10 +100,9 @@ public class NewsService {
             news.setMediaType(fileStorageService.detectMediaType(media));
         }
 
-        // If a normal user edits pending/rejected news, keep or reset to PENDING
-        if (!isSuperAdmin) {
-            news.setApprovalStatus(ApprovalStatus.PENDING);
-            news.setApprovedBy(null);
+        news.setApprovalStatus(ApprovalStatus.APPROVED);
+        if (news.getApprovedBy() == null) {
+            news.setApprovedBy(currentUser);
         }
 
         return newsRepository.save(news);
@@ -95,15 +110,11 @@ public class NewsService {
 
     public void deleteNews(Long id, User currentUser) {
         News news = getById(id);
-        boolean isOwner = news.getCreatedBy().getId().equals(currentUser.getId());
+        boolean isOwner = news.getCreatedBy() != null && news.getCreatedBy().getId().equals(currentUser.getId());
         boolean isSuperAdmin = currentUser.getRole() == Role.SUPER_ADMIN;
 
         if (!isOwner && !isSuperAdmin) {
             throw new UnauthorizedException("You can only delete your own news");
-        }
-
-        if (!isSuperAdmin && news.getApprovalStatus() == ApprovalStatus.APPROVED) {
-            throw new BadRequestException("Approved news cannot be deleted by normal users");
         }
 
         fileStorageService.deleteFile(news.getMediaPath());
@@ -111,27 +122,18 @@ public class NewsService {
     }
 
     @Transactional
-    public News approveNews(Long id, User superAdmin) {
-        if (superAdmin.getRole() != Role.SUPER_ADMIN) {
-            throw new UnauthorizedException("Only Super Admin can approve news");
-        }
+    public News approveNews(Long id, User actor) {
         News news = getById(id);
         news.setApprovalStatus(ApprovalStatus.APPROVED);
-        news.setApprovedBy(superAdmin);
+        news.setApprovedBy(actor);
         News saved = newsRepository.save(news);
-        // Newsletter is async — run after successful save (outside holding a failed TX)
         sendNewsletterToSubscribers(saved);
         return saved;
     }
 
-    public News rejectNews(Long id, User superAdmin) {
-        if (superAdmin.getRole() != Role.SUPER_ADMIN) {
-            throw new UnauthorizedException("Only Super Admin can reject news");
-        }
-        News news = getById(id);
-        news.setApprovalStatus(ApprovalStatus.REJECTED);
-        news.setApprovedBy(superAdmin);
-        return newsRepository.save(news);
+    public News rejectNews(Long id, User actor) {
+        // Approval workflow removed — keep endpoint for compatibility, publish instead of reject.
+        return approveNews(id, actor);
     }
 
     public News getById(Long id) {
@@ -148,7 +150,8 @@ public class NewsService {
     }
 
     public List<News> getPendingNews() {
-        return newsRepository.findByApprovalStatusOrderByCreatedDateDesc(ApprovalStatus.PENDING);
+        // No pending queue — return empty for legacy clients.
+        return List.of();
     }
 
     public List<News> getMyNews(User user) {
@@ -179,7 +182,10 @@ public class NewsService {
         if (mediaPath.startsWith("http")) {
             return mediaPath;
         }
-        return "http://localhost:" + serverPort + "/" + mediaPath.replace("\\", "/");
+        String base = backendUrl != null && !backendUrl.isBlank()
+                ? backendUrl.replaceAll("/$", "")
+                : "http://localhost:" + serverPort;
+        return base + "/" + mediaPath.replace("\\", "/");
     }
 
     private void validateContent(String title, String description) {
