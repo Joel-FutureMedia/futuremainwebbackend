@@ -67,7 +67,7 @@ public class JobApplicationService {
         Vacancy vacancy = vacancyRepository.findById(vacancyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Vacancy not found with id: " + vacancyId));
 
-        if (!vacancy.isPublished()) {
+        if (!vacancy.isLive()) {
             throw new BadRequestException("This vacancy is not currently open for applications");
         }
 

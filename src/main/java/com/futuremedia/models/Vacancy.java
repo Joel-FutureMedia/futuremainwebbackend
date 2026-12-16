@@ -27,15 +27,16 @@ public class Vacancy {
 
     private LocalDate closingDate;
 
-    /** Image or PDF path */
-    @Column(nullable = false)
+    /** Optional image or PDF path */
     private String mediaPath;
 
-    /** IMAGE or PDF */
-    @Column(nullable = false)
+    /** IMAGE or PDF when media is present */
     private String mediaType;
 
     private boolean published = true;
+
+    /** When set in the future, vacancy stays off the public site until this date. */
+    private LocalDate scheduledPublishDate;
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "created_by", nullable = false)
@@ -55,5 +56,16 @@ public class Vacancy {
     @PreUpdate
     protected void onUpdate() {
         updatedDate = LocalDateTime.now();
+    }
+
+    @Transient
+    public boolean isLive() {
+        if (!published) {
+            return false;
+        }
+        if (scheduledPublishDate == null) {
+            return true;
+        }
+        return !scheduledPublishDate.isAfter(LocalDate.now());
     }
 }

@@ -24,32 +24,28 @@ public class VacancyService {
     private FileStorageService fileStorageService;
 
     public Vacancy createVacancy(String title, String description, String closingDate,
-                                 MultipartFile media, boolean published, User currentUser) {
+                                 MultipartFile media, boolean published, String scheduledPublishDate,
+                                 User currentUser) {
         if (title == null || title.isBlank()) {
             throw new BadRequestException("Title is required");
         }
         if (description == null || description.isBlank()) {
             throw new BadRequestException("Description is required");
         }
-        if (media == null || media.isEmpty()) {
-            throw new BadRequestException("Image or PDF is required");
-        }
 
         Vacancy vacancy = new Vacancy();
         vacancy.setTitle(title.trim());
         vacancy.setDescription(description.trim());
-        if (closingDate != null && !closingDate.isBlank()) {
-            vacancy.setClosingDate(LocalDate.parse(closingDate));
-        }
-        vacancy.setMediaPath(fileStorageService.storeImageOrPdf(media, "vacancies"));
-        vacancy.setMediaType(fileStorageService.detectMediaType(media));
+        vacancy.setClosingDate(parseDate(closingDate, "closing date"));
+        vacancy.setScheduledPublishDate(parseDate(scheduledPublishDate, "schedule date"));
+        applyMedia(vacancy, media, false);
         vacancy.setPublished(published);
         vacancy.setCreatedBy(currentUser);
         return vacancyRepository.save(vacancy);
     }
 
     public Vacancy updateVacancy(Long id, String title, String description, String closingDate,
-                                 MultipartFile media, Boolean published) {
+                                 MultipartFile media, Boolean published, String scheduledPublishDate) {
         Vacancy vacancy = getById(id);
 
         if (title != null && !title.isBlank()) {
@@ -58,14 +54,14 @@ public class VacancyService {
         if (description != null && !description.isBlank()) {
             vacancy.setDescription(description.trim());
         }
-        if (closingDate != null && !closingDate.isBlank()) {
-            vacancy.setClosingDate(LocalDate.parse(closingDate));
+        if (closingDate != null) {
+            vacancy.setClosingDate(closingDate.isBlank() ? null : parseDate(closingDate, "closing date"));
         }
-        if (media != null && !media.isEmpty()) {
-            fileStorageService.deleteFile(vacancy.getMediaPath());
-            vacancy.setMediaPath(fileStorageService.storeImageOrPdf(media, "vacancies"));
-            vacancy.setMediaType(fileStorageService.detectMediaType(media));
+        if (scheduledPublishDate != null) {
+            vacancy.setScheduledPublishDate(
+                    scheduledPublishDate.isBlank() ? null : parseDate(scheduledPublishDate, "schedule date"));
         }
+        applyMedia(vacancy, media, true);
         if (published != null) {
             vacancy.setPublished(published);
         }
@@ -76,19 +72,21 @@ public class VacancyService {
     @Transactional
     public void deleteVacancy(Long id) {
         Vacancy vacancy = getById(id);
-        // Remove dependent applications first to avoid FK abort (PostgreSQL 25P02)
         List<JobApplication> applications = jobApplicationRepository.findByVacancyOrderByAppliedDateDesc(vacancy);
         for (JobApplication application : applications) {
             fileStorageService.deleteFile(application.getCvPath());
             jobApplicationRepository.delete(application);
         }
-        fileStorageService.deleteFile(vacancy.getMediaPath());
+        if (vacancy.getMediaPath() != null && !vacancy.getMediaPath().isBlank()) {
+            fileStorageService.deleteFile(vacancy.getMediaPath());
+        }
         vacancyRepository.delete(vacancy);
     }
 
     public Vacancy publishVacancy(Long id) {
         Vacancy vacancy = getById(id);
         vacancy.setPublished(true);
+        vacancy.setScheduledPublishDate(null);
         return vacancyRepository.save(vacancy);
     }
 
@@ -108,6 +106,36 @@ public class VacancyService {
     }
 
     public List<Vacancy> getPublishedVacancies() {
-        return vacancyRepository.findByPublishedTrueOrderByCreatedDateDesc();
+        LocalDate today = LocalDate.now();
+        return vacancyRepository.findByPublishedTrueOrderByCreatedDateDesc().stream()
+                .filter(vacancy -> vacancy.getScheduledPublishDate() == null
+                        || !vacancy.getScheduledPublishDate().isAfter(today))
+                .toList();
+    }
+
+    private void applyMedia(Vacancy vacancy, MultipartFile media, boolean replacing) {
+        if (media == null || media.isEmpty()) {
+            if (!replacing) {
+                vacancy.setMediaPath(null);
+                vacancy.setMediaType(null);
+            }
+            return;
+        }
+        if (vacancy.getMediaPath() != null && !vacancy.getMediaPath().isBlank()) {
+            fileStorageService.deleteFile(vacancy.getMediaPath());
+        }
+        vacancy.setMediaPath(fileStorageService.storeImageOrPdf(media, "vacancies"));
+        vacancy.setMediaType(fileStorageService.detectMediaType(media));
+    }
+
+    private LocalDate parseDate(String value, String label) {
+        if (value == null || value.isBlank() || "undefined".equalsIgnoreCase(value) || "null".equalsIgnoreCase(value)) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (Exception ex) {
+            throw new BadRequestException("Invalid " + label);
+        }
     }
 }

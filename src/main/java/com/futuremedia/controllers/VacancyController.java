@@ -30,12 +30,14 @@ public class VacancyController {
             @RequestParam String title,
             @RequestParam String description,
             @RequestParam(required = false) String closingDate,
+            @RequestParam(required = false) String scheduledPublishDate,
             @RequestParam(defaultValue = "true") boolean published,
-            @RequestParam("media") MultipartFile media,
+            @RequestParam(value = "media", required = false) MultipartFile media,
             Authentication authentication) {
 
         User user = authService.getCurrentUser(authentication.getName());
-        Vacancy vacancy = vacancyService.createVacancy(title, description, closingDate, media, published, user);
+        Vacancy vacancy = vacancyService.createVacancy(
+                title, description, closingDate, media, published, scheduledPublishDate, user);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Vacancy created successfully", vacancy));
     }
@@ -46,10 +48,12 @@ public class VacancyController {
             @RequestParam(required = false) String title,
             @RequestParam(required = false) String description,
             @RequestParam(required = false) String closingDate,
+            @RequestParam(required = false) String scheduledPublishDate,
             @RequestParam(required = false) Boolean published,
             @RequestParam(value = "media", required = false) MultipartFile media) {
 
-        Vacancy vacancy = vacancyService.updateVacancy(id, title, description, closingDate, media, published);
+        Vacancy vacancy = vacancyService.updateVacancy(
+                id, title, description, closingDate, media, published, scheduledPublishDate);
         return ResponseEntity.ok(ApiResponse.ok("Vacancy updated successfully", vacancy));
     }
 
@@ -82,7 +86,7 @@ public class VacancyController {
     @GetMapping("/public/{id}")
     public ResponseEntity<ApiResponse<Vacancy>> getPublicById(@PathVariable Long id) {
         Vacancy vacancy = vacancyService.getById(id);
-        if (!vacancy.isPublished()) {
+        if (!vacancy.isLive()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(ApiResponse.fail("Vacancy not found or not published"));
         }
