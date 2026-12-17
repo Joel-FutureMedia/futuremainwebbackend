@@ -3,6 +3,7 @@ package com.futuremedia.services;
 import com.futuremedia.models.*;
 import com.futuremedia.repositories.JobApplicationRepository;
 import com.futuremedia.repositories.VacancyRepository;
+import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,9 @@ public class VacancyService {
 
     @Autowired
     private FileStorageService fileStorageService;
+
+    @Autowired
+    private EntityManager entityManager;
 
     public Vacancy createVacancy(String title, String description, String closingDate,
                                  MultipartFile media, boolean published, String scheduledPublishDate,
@@ -77,11 +81,18 @@ public class VacancyService {
     @Transactional
     public void deleteVacancy(Long id) {
         Vacancy vacancy = getById(id);
+        // Existing databases created this column as required. Applications must remain after the post is removed.
+        entityManager.createNativeQuery("ALTER TABLE job_applications ALTER COLUMN vacancy_id DROP NOT NULL")
+                .executeUpdate();
         List<JobApplication> applications = jobApplicationRepository.findByVacancyOrderByAppliedDateDesc(vacancy);
         for (JobApplication application : applications) {
-            fileStorageService.deleteFile(application.getCvPath());
-            jobApplicationRepository.delete(application);
+            if (application.getRoleTitle() == null || application.getRoleTitle().isBlank()) {
+                application.setRoleTitle(vacancy.getTitle());
+            }
+            application.setVacancy(null);
         }
+        jobApplicationRepository.saveAll(applications);
+        jobApplicationRepository.flush();
         if (vacancy.getMediaPath() != null && !vacancy.getMediaPath().isBlank()) {
             fileStorageService.deleteFile(vacancy.getMediaPath());
         }

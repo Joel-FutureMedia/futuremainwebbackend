@@ -19,9 +19,14 @@ public class JobApplication {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Cleared when the vacancy is deleted. The application itself stays until it is deleted by hand. */
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "vacancy_id", nullable = false)
+    @JoinColumn(name = "vacancy_id")
     private Vacancy vacancy;
+
+    /** Role name kept after the vacancy post is removed. */
+    @Column(length = 255)
+    private String roleTitle;
 
     @Column(nullable = false)
     private String name;

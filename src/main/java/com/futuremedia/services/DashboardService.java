@@ -204,6 +204,12 @@ public class DashboardService {
     }
 
     private String vacancyTitle(JobApplication application) {
-        return application.getVacancy() != null ? application.getVacancy().getTitle() : "Vacancy";
+        if (application.getVacancy() != null && application.getVacancy().getTitle() != null) {
+            return application.getVacancy().getTitle();
+        }
+        if (application.getRoleTitle() != null && !application.getRoleTitle().isBlank()) {
+            return application.getRoleTitle();
+        }
+        return "Vacancy";
     }
 }

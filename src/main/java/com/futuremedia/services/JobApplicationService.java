@@ -84,6 +84,7 @@ public class JobApplicationService {
 
         JobApplication application = new JobApplication();
         application.setVacancy(vacancy);
+        application.setRoleTitle(vacancy.getTitle());
         application.setName(name.trim());
         application.setSurname(surname.trim());
         application.setEmail(applicantEmail);
