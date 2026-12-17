@@ -1,7 +1,9 @@
 package com.futuremedia.controllers;
 
+import com.fasterxml.jackson.annotation.JsonView;
 import com.futuremedia.models.ApiResponse;
 import com.futuremedia.models.JobApplication;
+import com.futuremedia.models.Vacancy;
 import com.futuremedia.services.JobApplicationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.InputStreamResource;
@@ -20,11 +22,14 @@ public class JobApplicationController {
     @Autowired
     private JobApplicationService jobApplicationService;
 
+    @JsonView(Vacancy.PublicView.class)
     @PostMapping(value = "/apply", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<JobApplication>> apply(
             @RequestParam Long vacancyId,
             @RequestParam String name,
             @RequestParam String surname,
+            @RequestParam String email,
+            @RequestParam String telephone,
             @RequestParam String dateOfBirth,
             @RequestParam String highestQualification,
             @RequestParam String workExperience,
@@ -32,7 +37,8 @@ public class JobApplicationController {
             @RequestParam("cv") MultipartFile cv) {
 
         JobApplication application = jobApplicationService.apply(
-                vacancyId, name, surname, dateOfBirth, highestQualification, workExperience, namibian, cv);
+                vacancyId, name, surname, email, telephone, dateOfBirth,
+                highestQualification, workExperience, namibian, cv);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Application submitted successfully", application));
     }

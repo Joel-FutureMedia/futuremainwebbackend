@@ -1,5 +1,6 @@
 package com.futuremedia.models;
 
+import com.fasterxml.jackson.annotation.JsonView;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -33,6 +34,14 @@ public class Vacancy {
     /** IMAGE or PDF when media is present */
     private String mediaType;
 
+    /**
+     * Hiring inbox for this role. Applications are emailed here and to the
+     * vacancies team address. Hidden on the public site.
+     */
+    @JsonView(AdminView.class)
+    @Column(length = 255)
+    private String notificationEmail;
+
     private boolean published = true;
 
     /** When set in the future, vacancy stays off the public site until this date. */
@@ -56,6 +65,19 @@ public class Vacancy {
     @PreUpdate
     protected void onUpdate() {
         updatedDate = LocalDateTime.now();
+    }
+
+    /** Public vacancy responses. */
+    public static class PublicView {
+    }
+
+    /** Admin vacancy responses, including the hiring inbox. */
+    public static class AdminView {
+    }
+
+    @JsonView(AdminView.class)
+    public String getNotificationEmail() {
+        return notificationEmail;
     }
 
     @Transient

@@ -1,5 +1,6 @@
 package com.futuremedia.controllers;
 
+import com.fasterxml.jackson.annotation.JsonView;
 import com.futuremedia.models.ApiResponse;
 import com.futuremedia.models.User;
 import com.futuremedia.models.Vacancy;
@@ -31,13 +32,14 @@ public class VacancyController {
             @RequestParam String description,
             @RequestParam(required = false) String closingDate,
             @RequestParam(required = false) String scheduledPublishDate,
+            @RequestParam String notificationEmail,
             @RequestParam(defaultValue = "true") boolean published,
             @RequestParam(value = "media", required = false) MultipartFile media,
             Authentication authentication) {
 
         User user = authService.getCurrentUser(authentication.getName());
         Vacancy vacancy = vacancyService.createVacancy(
-                title, description, closingDate, media, published, scheduledPublishDate, user);
+                title, description, closingDate, media, published, scheduledPublishDate, notificationEmail, user);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Vacancy created successfully", vacancy));
     }
@@ -49,11 +51,12 @@ public class VacancyController {
             @RequestParam(required = false) String description,
             @RequestParam(required = false) String closingDate,
             @RequestParam(required = false) String scheduledPublishDate,
+            @RequestParam(required = false) String notificationEmail,
             @RequestParam(required = false) Boolean published,
             @RequestParam(value = "media", required = false) MultipartFile media) {
 
         Vacancy vacancy = vacancyService.updateVacancy(
-                id, title, description, closingDate, media, published, scheduledPublishDate);
+                id, title, description, closingDate, media, published, scheduledPublishDate, notificationEmail);
         return ResponseEntity.ok(ApiResponse.ok("Vacancy updated successfully", vacancy));
     }
 
@@ -78,11 +81,13 @@ public class VacancyController {
         return ResponseEntity.ok(ApiResponse.ok("Vacancies retrieved", vacancyService.getAllVacancies()));
     }
 
+    @JsonView(Vacancy.PublicView.class)
     @GetMapping("/public")
     public ResponseEntity<ApiResponse<List<Vacancy>>> getPublic() {
         return ResponseEntity.ok(ApiResponse.ok("Published vacancies retrieved", vacancyService.getPublishedVacancies()));
     }
 
+    @JsonView(Vacancy.PublicView.class)
     @GetMapping("/public/{id}")
     public ResponseEntity<ApiResponse<Vacancy>> getPublicById(@PathVariable Long id) {
         Vacancy vacancy = vacancyService.getById(id);

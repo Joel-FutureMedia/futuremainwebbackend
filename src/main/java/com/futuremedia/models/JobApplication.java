@@ -29,6 +29,14 @@ public class JobApplication {
     @Column(nullable = false)
     private String surname;
 
+    /** Nullable so applications saved before this field existed still load. New applications require it. */
+    @Column(length = 255)
+    private String email;
+
+    /** Nullable so applications saved before this field existed still load. New applications require it. */
+    @Column(length = 50)
+    private String telephone;
+
     @Column(nullable = false)
     private LocalDate dateOfBirth;
 

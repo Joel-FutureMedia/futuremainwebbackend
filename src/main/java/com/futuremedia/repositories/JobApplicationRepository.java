@@ -18,6 +18,8 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
 
     @Query("SELECT j FROM job_applications j WHERE LOWER(j.name) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
            "OR LOWER(j.surname) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
+           "OR LOWER(j.email) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
+           "OR LOWER(j.telephone) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
            "OR LOWER(j.highestQualification) LIKE LOWER(CONCAT('%', :keyword, '%'))")
     List<JobApplication> searchApplicants(@Param("keyword") String keyword);
 }

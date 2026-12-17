@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.futuremedia.models.ContactUs;
 import com.futuremedia.models.GatedDocument;
 import com.futuremedia.models.GatedDocumentRequest;
+import com.futuremedia.models.JobApplication;
 import com.futuremedia.models.Language;
 import com.futuremedia.models.MediaAudit;
 import com.futuremedia.models.News;
@@ -23,8 +24,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -37,6 +43,8 @@ public class EmailService {
     private static final String ADDRESS = "Unit 42 &amp; 44, Hyper Motor City, Maxwell Street, Windhoek, Namibia";
     private static final String PHONE = "+264 83 000 1000";
     private static final String SALES_EMAIL = "sales@futuremedia.com.na";
+    private static final DateTimeFormatter LONG_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter LONG_DATE_TIME = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Locale.ENGLISH);
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(12))
@@ -61,6 +69,9 @@ public class EmailService {
 
     @Value("${app.contact.recipient}")
     private String contactRecipient;
+
+    @Value("${app.vacancies.recipient:vacancies@futuremedia.com.na}")
+    private String vacanciesRecipient;
 
     @Value("${app.logo.url}")
     private String logoUrl;
@@ -334,6 +345,39 @@ public class EmailService {
         sendHtmlEmail(to, "Change your Future Media password", wrapEmail("Change your password", null, content, false));
     }
 
+    @Async("emailTaskExecutor")
+    public void sendVacancyApplicationEmails(JobApplication application) {
+        String applicantEmail = application.getEmail();
+        try {
+            sendHtmlEmail(applicantEmail, "Thank you for your application!", vacancyAcknowledgementHtml());
+        } catch (Exception e) {
+            logMailFailure("vacancy acknowledgement", applicantEmail, e);
+        }
+
+        String role = application.getVacancy() != null && application.getVacancy().getTitle() != null
+                ? application.getVacancy().getTitle()
+                : "Vacancy";
+        String applicantName = (displayValue(application.getName()) + " " + displayValue(application.getSurname())).trim();
+        String teamSubject = "New vacancy application — " + applicantName + " (" + role + ")";
+        try {
+            String teamHtml = vacancyTeamNotificationHtml(application, role);
+            LinkedHashSet<String> recipients = vacancyRecipients(application);
+            if (recipients.isEmpty()) {
+                logMailFailure("vacancy application", "vacancies inbox", new IllegalStateException("No vacancy notification address is configured"));
+                return;
+            }
+            for (String recipient : recipients) {
+                try {
+                    sendHtmlEmail(recipient, teamSubject, teamHtml);
+                } catch (Exception e) {
+                    logMailFailure("vacancy application", recipient, e);
+                }
+            }
+        } catch (Exception e) {
+            logMailFailure("vacancy application", vacanciesRecipient, e);
+        }
+    }
+
     public void sendHtmlEmail(String to, String subject, String htmlBody) {
         if (emailitApiKey == null || emailitApiKey.isBlank()) {
             throw new RuntimeException("EMAILIT_API_KEY is missing. Add it to the .env file.");
@@ -422,7 +466,8 @@ public class EmailService {
                   </table>
                 </body>
                 </html>
-                """.formatted(
+                """.transform(html -> fill(
+                html,
                 escapeHtml(title),
                 NAVY,
                 logoUrl,
@@ -438,7 +483,135 @@ public class EmailService {
                 PHONE,
                 SALES_EMAIL,
                 SALES_EMAIL
+        ));
+    }
+
+    /** Inserts values for %s and %% without treating % inside those values as format markers. */
+    private String fill(String template, String... values) {
+        StringBuilder out = new StringBuilder();
+        int cursor = 0;
+        int valueIndex = 0;
+        while (cursor < template.length()) {
+            int marker = template.indexOf("%s", cursor);
+            int escaped = template.indexOf("%%", cursor);
+            if (marker < 0 && escaped < 0) {
+                out.append(template.substring(cursor));
+                break;
+            }
+            if (escaped >= 0 && (marker < 0 || escaped < marker)) {
+                out.append(template, cursor, escaped).append('%');
+                cursor = escaped + 2;
+                continue;
+            }
+            out.append(template, cursor, marker);
+            out.append(valueIndex < values.length && values[valueIndex] != null ? values[valueIndex] : "");
+            valueIndex++;
+            cursor = marker + 2;
+        }
+        return out.toString();
+    }
+
+    /**
+     * Applicant reply: the supplied message only, plus the Future Media footer.
+     */
+    private String vacancyAcknowledgementHtml() {
+        String message = """
+                <p style="margin:0 0 16px;color:%s;font-size:16px;line-height:1.7;">Thank you for submitting your CV and considering Future Media as your potential employer. We appreciate your interest in being part of our team.</p>
+                <p style="margin:0 0 16px;color:%s;font-size:16px;line-height:1.7;">All applications will be reviewed, and should your application be shortlisted for the interview stage, we will be in contact with you directly.</p>
+                <p style="margin:0 0 16px;color:%s;font-size:16px;line-height:1.7;">Thank you again for your interest in Future Media, and best of luck with your application!</p>
+                <p style="margin:8px 0 0;color:%s;font-size:16px;line-height:1.7;font-weight:700;">The Future Media Team</p>
+                """.formatted(BODY, BODY, BODY, NAVY);
+        String site = websiteLabel();
+        return """
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                  <meta charset="UTF-8"/>
+                  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+                  <title>Thank you for your application!</title>
+                </head>
+                <body style="margin:0;padding:0;background:#eef2f7;font-family:Arial,Helvetica,sans-serif;">
+                  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="background:#eef2f7;padding:28px 12px;">
+                    <tr>
+                      <td align="center">
+                        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%%;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;">
+                          <tr>
+                            <td style="padding:36px 32px 28px;">
+                              %s
+                            </td>
+                          </tr>
+                          <tr>
+                            <td style="background:%s;padding:28px 32px;">
+                              <img src="%s" alt="Future Media" width="120" style="max-width:120px;height:auto;display:block;margin:0 0 16px;border:0;"/>
+                              <p style="margin:0 0 8px;color:#ffffff;font-size:14px;font-weight:700;">Future Media</p>
+                              <p style="margin:0 0 12px;color:#d7e0ef;font-size:13px;line-height:1.7;">%s</p>
+                              <p style="margin:0 0 6px;color:#d7e0ef;font-size:13px;line-height:1.7;">Phone: <a href="tel:+264830001000" style="color:#ffffff;text-decoration:none;">%s</a></p>
+                              <p style="margin:0 0 6px;color:#d7e0ef;font-size:13px;line-height:1.7;">Email: <a href="mailto:%s" style="color:#ffffff;text-decoration:none;">%s</a></p>
+                              <p style="margin:0;color:#d7e0ef;font-size:13px;line-height:1.7;">Web: <a href="%s" style="color:#ffffff;text-decoration:none;">%s</a></p>
+                            </td>
+                          </tr>
+                        </table>
+                      </td>
+                    </tr>
+                  </table>
+                </body>
+                </html>
+                """.formatted(message, NAVY, logoUrl, ADDRESS, PHONE, SALES_EMAIL, SALES_EMAIL, frontendUrl, site);
+    }
+
+    private String vacancyTeamNotificationHtml(JobApplication application, String role) {
+        String closing = application.getVacancy() != null
+                ? formatDate(application.getVacancy().getClosingDate())
+                : "N/A";
+        String notified = String.join(", ", vacancyRecipients(application));
+        String rows = row("Role", escapeHtml(role))
+                + row("Closing date", escapeHtml(closing))
+                + row("Name", escapeHtml(displayValue(application.getName())))
+                + row("Surname", escapeHtml(displayValue(application.getSurname())))
+                + row("Email", mailLink(displayValue(application.getEmail())))
+                + row("Telephone", escapeHtml(displayValue(application.getTelephone())))
+                + row("Date of birth", escapeHtml(formatDate(application.getDateOfBirth())))
+                + row("Highest qualification", escapeHtml(displayValue(application.getHighestQualification())))
+                + row("Namibian", application.isNamibian() ? "Yes" : "No")
+                + row("Work experience", multiline(application.getWorkExperience()))
+                + row("CV", "Uploaded. Download it from Vacancy applications in the admin panel.")
+                + row("Applied", escapeHtml(formatDateTime(application.getAppliedDate())))
+                + row("Notified", escapeHtml(notified));
+        return wrapEmail(
+                "New vacancy application",
+                "A new application was submitted for " + escapeHtml(role) + ".",
+                detailTable(rows),
+                true
         );
+    }
+
+    private LinkedHashSet<String> vacancyRecipients(JobApplication application) {
+        LinkedHashSet<String> recipients = new LinkedHashSet<>();
+        if (vacanciesRecipient != null && !vacanciesRecipient.isBlank()) {
+            recipients.add(vacanciesRecipient.trim().toLowerCase());
+        }
+        String extra = application.getVacancy() != null ? application.getVacancy().getNotificationEmail() : null;
+        if (extra != null && !extra.isBlank()) {
+            recipients.add(extra.trim().toLowerCase());
+        }
+        return recipients;
+    }
+
+    private String websiteLabel() {
+        String url = frontendUrl == null || frontendUrl.isBlank() ? "https://futuremedia.com.na" : frontendUrl.trim();
+        return url.replaceFirst("^https?://", "").replaceAll("/$", "");
+    }
+
+    private String formatDate(LocalDate value) {
+        return value == null ? "N/A" : LONG_DATE.format(value);
+    }
+
+    private String formatDateTime(LocalDateTime value) {
+        return value == null ? "N/A" : LONG_DATE_TIME.format(value);
+    }
+
+    private String multiline(String value) {
+        return escapeHtml(displayValue(value)).replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br/>");
     }
 
     private String detailTable(String rows) {
@@ -446,7 +619,7 @@ public class EmailService {
                 <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;border-collapse:separate;">
                   %s
                 </table>
-                """.formatted(rows);
+                """.transform(html -> fill(html, rows));
     }
 
     private String infoCard(String title, String body) {
@@ -459,7 +632,7 @@ public class EmailService {
                     </td>
                   </tr>
                 </table>
-                """.formatted(NAVY, escapeHtml(title), BODY, body);
+                """.transform(html -> fill(html, NAVY, escapeHtml(title), BODY, body));
     }
 
     private String row(String label, String value) {
@@ -468,7 +641,7 @@ public class EmailService {
                   <td style="padding:12px 16px;width:34%%;background:#f8fafc;border-bottom:1px solid #e2e8f0;color:%s;font-size:13px;font-weight:700;vertical-align:top;">%s</td>
                   <td style="padding:12px 16px;background:#ffffff;border-bottom:1px solid #e2e8f0;color:%s;font-size:14px;line-height:1.6;">%s</td>
                 </tr>
-                """.formatted(NAVY, label, BODY, value);
+                """.transform(html -> fill(html, NAVY, label, BODY, value));
     }
 
     private String ctaButton(String href, String label) {

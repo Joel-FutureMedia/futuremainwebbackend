@@ -29,8 +29,11 @@ public class JobApplicationService {
     @Autowired
     private FileStorageService fileStorageService;
 
-    public JobApplication apply(Long vacancyId, String name, String surname, String dateOfBirth,
-                                String highestQualification, String workExperience,
+    @Autowired
+    private EmailService emailService;
+
+    public JobApplication apply(Long vacancyId, String name, String surname, String email, String telephone,
+                                String dateOfBirth, String highestQualification, String workExperience,
                                 String namibian, MultipartFile cv) {
         if (vacancyId == null) {
             throw new BadRequestException("Vacancy ID is required");
@@ -40,6 +43,14 @@ public class JobApplicationService {
         }
         if (surname == null || surname.isBlank()) {
             throw new BadRequestException("Surname is required");
+        }
+        String applicantEmail = requireEmail(email);
+        if (telephone == null || telephone.isBlank()) {
+            throw new BadRequestException("Telephone is required");
+        }
+        String applicantTelephone = telephone.trim();
+        if (applicantTelephone.length() > 50) {
+            throw new BadRequestException("Telephone is too long");
         }
         if (dateOfBirth == null || dateOfBirth.isBlank()) {
             throw new BadRequestException("Date of birth is required");
@@ -75,12 +86,16 @@ public class JobApplicationService {
         application.setVacancy(vacancy);
         application.setName(name.trim());
         application.setSurname(surname.trim());
+        application.setEmail(applicantEmail);
+        application.setTelephone(applicantTelephone);
         application.setDateOfBirth(dob);
         application.setHighestQualification(highestQualification.trim());
         application.setWorkExperience(workExperience.trim());
         application.setNamibian(parseYesNo(namibian));
         application.setCvPath(fileStorageService.storeDocumentOnly(cv, "applications"));
-        return jobApplicationRepository.save(application);
+        JobApplication saved = jobApplicationRepository.save(application);
+        emailService.sendVacancyApplicationEmails(saved);
+        return saved;
     }
 
     public List<JobApplication> getAllApplications() {
@@ -119,6 +134,17 @@ public class JobApplicationService {
         JobApplication application = getById(id);
         fileStorageService.deleteFile(application.getCvPath());
         jobApplicationRepository.delete(application);
+    }
+
+    private String requireEmail(String value) {
+        if (value == null || value.isBlank()) {
+            throw new BadRequestException("Email is required");
+        }
+        String email = value.trim();
+        if (email.length() > 255 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new BadRequestException("Enter a valid email");
+        }
+        return email;
     }
 
     private boolean parseYesNo(String value) {

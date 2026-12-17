@@ -25,7 +25,7 @@ public class VacancyService {
 
     public Vacancy createVacancy(String title, String description, String closingDate,
                                  MultipartFile media, boolean published, String scheduledPublishDate,
-                                 User currentUser) {
+                                 String notificationEmail, User currentUser) {
         if (title == null || title.isBlank()) {
             throw new BadRequestException("Title is required");
         }
@@ -38,6 +38,7 @@ public class VacancyService {
         vacancy.setDescription(description.trim());
         vacancy.setClosingDate(parseDate(closingDate, "closing date"));
         vacancy.setScheduledPublishDate(parseDate(scheduledPublishDate, "schedule date"));
+        vacancy.setNotificationEmail(requireEmail(notificationEmail, "Application email"));
         applyMedia(vacancy, media, false);
         vacancy.setPublished(published);
         vacancy.setCreatedBy(currentUser);
@@ -45,7 +46,8 @@ public class VacancyService {
     }
 
     public Vacancy updateVacancy(Long id, String title, String description, String closingDate,
-                                 MultipartFile media, Boolean published, String scheduledPublishDate) {
+                                 MultipartFile media, Boolean published, String scheduledPublishDate,
+                                 String notificationEmail) {
         Vacancy vacancy = getById(id);
 
         if (title != null && !title.isBlank()) {
@@ -60,6 +62,9 @@ public class VacancyService {
         if (scheduledPublishDate != null) {
             vacancy.setScheduledPublishDate(
                     scheduledPublishDate.isBlank() ? null : parseDate(scheduledPublishDate, "schedule date"));
+        }
+        if (notificationEmail != null) {
+            vacancy.setNotificationEmail(requireEmail(notificationEmail, "Application email"));
         }
         applyMedia(vacancy, media, true);
         if (published != null) {
@@ -85,6 +90,9 @@ public class VacancyService {
 
     public Vacancy publishVacancy(Long id) {
         Vacancy vacancy = getById(id);
+        if (vacancy.getNotificationEmail() == null || vacancy.getNotificationEmail().isBlank()) {
+            throw new BadRequestException("Add the application email before publishing this vacancy");
+        }
         vacancy.setPublished(true);
         vacancy.setScheduledPublishDate(null);
         return vacancyRepository.save(vacancy);
@@ -126,6 +134,17 @@ public class VacancyService {
         }
         vacancy.setMediaPath(fileStorageService.storeImageOrPdf(media, "vacancies"));
         vacancy.setMediaType(fileStorageService.detectMediaType(media));
+    }
+
+    private String requireEmail(String value, String label) {
+        if (value == null || value.isBlank()) {
+            throw new BadRequestException(label + " is required");
+        }
+        String email = value.trim();
+        if (email.length() > 255 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new BadRequestException("Enter a valid " + label.toLowerCase());
+        }
+        return email;
     }
 
     private LocalDate parseDate(String value, String label) {
