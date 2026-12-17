@@ -38,7 +38,7 @@ public class VacancyService {
         vacancy.setDescription(description.trim());
         vacancy.setClosingDate(parseDate(closingDate, "closing date"));
         vacancy.setScheduledPublishDate(parseDate(scheduledPublishDate, "schedule date"));
-        vacancy.setNotificationEmail(requireEmail(notificationEmail, "Application email"));
+        vacancy.setNotificationEmail(requireEmail(notificationEmail, "Redirect Email"));
         applyMedia(vacancy, media, false);
         vacancy.setPublished(published);
         vacancy.setCreatedBy(currentUser);
@@ -64,7 +64,7 @@ public class VacancyService {
                     scheduledPublishDate.isBlank() ? null : parseDate(scheduledPublishDate, "schedule date"));
         }
         if (notificationEmail != null) {
-            vacancy.setNotificationEmail(requireEmail(notificationEmail, "Application email"));
+            vacancy.setNotificationEmail(requireEmail(notificationEmail, "Redirect Email"));
         }
         applyMedia(vacancy, media, true);
         if (published != null) {
@@ -91,7 +91,7 @@ public class VacancyService {
     public Vacancy publishVacancy(Long id) {
         Vacancy vacancy = getById(id);
         if (vacancy.getNotificationEmail() == null || vacancy.getNotificationEmail().isBlank()) {
-            throw new BadRequestException("Add the application email before publishing this vacancy");
+            throw new BadRequestException("Add the redirect email before publishing this vacancy");
         }
         vacancy.setPublished(true);
         vacancy.setScheduledPublishDate(null);
