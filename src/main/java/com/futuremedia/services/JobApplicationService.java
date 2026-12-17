@@ -94,7 +94,7 @@ public class JobApplicationService {
         application.setNamibian(parseYesNo(namibian));
         application.setCvPath(fileStorageService.storeDocumentOnly(cv, "applications"));
         JobApplication saved = jobApplicationRepository.save(application);
-        emailService.sendVacancyApplicationEmails(saved);
+        emailService.sendVacancyApplicationEmails(saved.getId());
         return saved;
     }
 

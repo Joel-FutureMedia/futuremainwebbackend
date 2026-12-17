@@ -13,6 +13,7 @@ import com.futuremedia.models.ShopbeatDemoRequest;
 import com.futuremedia.models.Subscription;
 import com.futuremedia.repositories.ContactUsRepository;
 import com.futuremedia.repositories.GatedDocumentRequestRepository;
+import com.futuremedia.repositories.JobApplicationRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
@@ -27,6 +28,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -57,6 +59,9 @@ public class EmailService {
 
     @Autowired
     private ContactUsRepository contactUsRepository;
+
+    @Autowired
+    private JobApplicationRepository jobApplicationRepository;
 
     @Value("${app.emailit.api-key:}")
     private String emailitApiKey;
@@ -346,7 +351,14 @@ public class EmailService {
     }
 
     @Async("emailTaskExecutor")
-    public void sendVacancyApplicationEmails(JobApplication application) {
+    public void sendVacancyApplicationEmails(Long applicationId) {
+        JobApplication application = jobApplicationRepository.findWithVacancyById(applicationId).orElse(null);
+        if (application == null) {
+            logMailFailure("vacancy application", vacanciesRecipient,
+                    new IllegalStateException("Application " + applicationId + " was not found"));
+            return;
+        }
+
         String applicantEmail = application.getEmail();
         try {
             sendHtmlEmail(applicantEmail, "Thank you for your application!", vacancyAcknowledgementHtml());
@@ -354,34 +366,59 @@ public class EmailService {
             logMailFailure("vacancy acknowledgement", applicantEmail, e);
         }
 
-        String role = application.getVacancy() != null && application.getVacancy().getTitle() != null
-                ? application.getVacancy().getTitle()
-                : "Vacancy";
+        String role = "Vacancy";
+        String redirectEmail = null;
+        try {
+            if (application.getVacancy() != null) {
+                if (application.getVacancy().getTitle() != null && !application.getVacancy().getTitle().isBlank()) {
+                    role = application.getVacancy().getTitle();
+                }
+                redirectEmail = application.getVacancy().getNotificationEmail();
+            }
+        } catch (Exception e) {
+            logMailFailure("vacancy redirect email", vacanciesRecipient, e);
+        }
+
+        List<String> recipients = vacancyRecipients(redirectEmail);
+        System.out.println("Vacancy application " + applicationId + " (" + role + ") notifying: " + recipients
+                + (redirectEmail == null || redirectEmail.isBlank() ? " — no redirect email saved on this vacancy" : ""));
+        if (recipients.isEmpty()) {
+            logMailFailure("vacancy application", "vacancies inbox",
+                    new IllegalStateException("No vacancy notification address is configured"));
+            return;
+        }
+
         String applicantName = (displayValue(application.getName()) + " " + displayValue(application.getSurname())).trim();
         String teamSubject = "New vacancy application — " + applicantName + " (" + role + ")";
         try {
-            String teamHtml = vacancyTeamNotificationHtml(application, role);
-            LinkedHashSet<String> recipients = vacancyRecipients(application);
-            if (recipients.isEmpty()) {
-                logMailFailure("vacancy application", "vacancies inbox", new IllegalStateException("No vacancy notification address is configured"));
-                return;
-            }
+            String teamHtml = vacancyTeamNotificationHtml(application, role, recipients);
+            sendHtmlEmail(recipients, teamSubject, teamHtml);
+        } catch (Exception batchError) {
+            logMailFailure("vacancy application", String.join(", ", recipients), batchError);
             for (String recipient : recipients) {
                 try {
+                    String teamHtml = vacancyTeamNotificationHtml(application, role, List.of(recipient));
                     sendHtmlEmail(recipient, teamSubject, teamHtml);
                 } catch (Exception e) {
                     logMailFailure("vacancy application", recipient, e);
                 }
             }
-        } catch (Exception e) {
-            logMailFailure("vacancy application", vacanciesRecipient, e);
         }
     }
 
     public void sendHtmlEmail(String to, String subject, String htmlBody) {
+        deliverHtmlEmail(to, subject, htmlBody);
+    }
+
+    public void sendHtmlEmail(List<String> to, String subject, String htmlBody) {
+        deliverHtmlEmail(to, subject, htmlBody);
+    }
+
+    private void deliverHtmlEmail(Object to, String subject, String htmlBody) {
         if (emailitApiKey == null || emailitApiKey.isBlank()) {
             throw new RuntimeException("EMAILIT_API_KEY is missing. Add it to the .env file.");
         }
+        String label = to instanceof List<?> list ? list.toString() : String.valueOf(to);
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("from", fromEmail);
@@ -403,7 +440,7 @@ public class EmailService {
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new RuntimeException("Emailit API " + response.statusCode() + ": " + emailitError(response.body()));
             }
-            System.out.println("Emailit accepted mail to " + to + " — " + subject);
+            System.out.println("Emailit accepted mail to " + label + " — " + subject);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RuntimeException("Failed to send email: interrupted", e);
@@ -559,11 +596,16 @@ public class EmailService {
                 """.formatted(message, NAVY, logoUrl, ADDRESS, PHONE, SALES_EMAIL, SALES_EMAIL, frontendUrl, site);
     }
 
-    private String vacancyTeamNotificationHtml(JobApplication application, String role) {
-        String closing = application.getVacancy() != null
-                ? formatDate(application.getVacancy().getClosingDate())
-                : "N/A";
-        String notified = String.join(", ", vacancyRecipients(application));
+    private String vacancyTeamNotificationHtml(JobApplication application, String role, List<String> recipients) {
+        String closing = "N/A";
+        try {
+            if (application.getVacancy() != null) {
+                closing = formatDate(application.getVacancy().getClosingDate());
+            }
+        } catch (Exception ignored) {
+            closing = "N/A";
+        }
+        String notified = String.join(", ", recipients);
         String rows = row("Role", escapeHtml(role))
                 + row("Closing date", escapeHtml(closing))
                 + row("Name", escapeHtml(displayValue(application.getName())))
@@ -585,16 +627,23 @@ public class EmailService {
         );
     }
 
-    private LinkedHashSet<String> vacancyRecipients(JobApplication application) {
+    private List<String> vacancyRecipients(String redirectEmail) {
         LinkedHashSet<String> recipients = new LinkedHashSet<>();
-        if (vacanciesRecipient != null && !vacanciesRecipient.isBlank()) {
-            recipients.add(vacanciesRecipient.trim().toLowerCase());
+        addRecipient(recipients, vacanciesRecipient);
+        addRecipient(recipients, redirectEmail);
+        return new ArrayList<>(recipients);
+    }
+
+    private void addRecipient(LinkedHashSet<String> recipients, String email) {
+        if (email == null || email.isBlank()) {
+            return;
         }
-        String extra = application.getVacancy() != null ? application.getVacancy().getNotificationEmail() : null;
-        if (extra != null && !extra.isBlank()) {
-            recipients.add(extra.trim().toLowerCase());
+        for (String part : email.split("[,;]")) {
+            String trimmed = part.trim().toLowerCase();
+            if (!trimmed.isBlank() && trimmed.contains("@")) {
+                recipients.add(trimmed);
+            }
         }
-        return recipients;
     }
 
     private String websiteLabel() {

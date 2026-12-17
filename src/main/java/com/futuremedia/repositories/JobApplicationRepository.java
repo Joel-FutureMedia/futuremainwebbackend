@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface JobApplicationRepository extends JpaRepository<JobApplication, Long> {
@@ -15,6 +16,9 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
     List<JobApplication> findByVacancyOrderByAppliedDateDesc(Vacancy vacancy);
 
     List<JobApplication> findAllByOrderByAppliedDateDesc();
+
+    @Query("SELECT j FROM job_applications j JOIN FETCH j.vacancy WHERE j.id = :id")
+    Optional<JobApplication> findWithVacancyById(@Param("id") Long id);
 
     @Query("SELECT j FROM job_applications j WHERE LOWER(j.name) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
            "OR LOWER(j.surname) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
